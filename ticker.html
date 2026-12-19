@@ -68,18 +68,45 @@
     <script>
         const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS-MlMxLxCN3LsMVlKioQCKZ93j0P-p70M1LP52dM9vOft_rGpcFbgIL2FnXnlFQiBvmKX6xLVD_ES-/pub?gid=0&single=true&output=csv";
 
-        function formatTickerLine(raw) {
-            const cleaned = raw.replace(/^"|"$/g, '').trim();
-            const escaped = cleaned
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
+       function parseCsvRow(row) {
+    const cells = [];
+    let current = '';
+    let inQuotes = false;
 
-            return escaped
-                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-                .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+    for (let i = 0; i < row.length; i++) {
+        const ch = row[i];
+        if (ch === '"') {
+            if (inQuotes && row[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === ',' && !inQuotes) {
+            cells.push(current);
+            current = '';
+        } else {
+            current += ch;
         }
+    }
+    cells.push(current);
+    return cells;
+}
 
+function formatTickerLine(raw) {
+    const cells = parseCsvRow(raw).map(c => c.trim());
+    // Nur die erste Spalte (oder alle nicht-leeren Spalten) verwenden
+    const cleaned = (cells[0] || '').replace(/,+$/, '').trim();
+
+    const escaped = cleaned
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    return escaped
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+}
         function fetchTickerText() {
             const fetchUrl = CSV_URL + "&_t=" + new Date().getTime();
 
