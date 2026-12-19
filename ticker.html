@@ -32,8 +32,16 @@
             white-space: nowrap;
             animation: marquee 55s linear infinite;
             font-size: 40vh; /* Schriftgröße nach Bedarf anpassbar */
-            font-weight: bold;
+            font-weight: 400; /* Normal, damit **fett** klar hervorsticht */
             line-height: 1;
+        }
+
+        .ticker-move strong {
+            font-weight: 700;
+        }
+
+        .ticker-move em {
+            font-style: italic;
         }
 
         /* Styling für das RTV-Logo als Trenner */
@@ -60,18 +68,32 @@
     <script>
         const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS-MlMxLxCN3LsMVlKioQCKZ93j0P-p70M1LP52dM9vOft_rGpcFbgIL2FnXnlFQiBvmKX6xLVD_ES-/pub?gid=0&single=true&output=csv";
 
+        function formatTickerLine(raw) {
+            const cleaned = raw.replace(/^"|"$/g, '').trim();
+            const escaped = cleaned
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+
+            return escaped
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+        }
+
         function fetchTickerText() {
             const fetchUrl = CSV_URL + "&_t=" + new Date().getTime();
 
             fetch(fetchUrl)
                 .then(response => response.text())
                 .then(text => {
-                    const lines = text.split('\n')
-                                      .map(l => l.replace(/^"|"$/g, '').trim())
-                                      .filter(l => l.length > 0 && !l.toLowerCase().startsWith("aktueller text"));
+                    const lines = text.split(/\r?\n/)
+                                      .map(formatTickerLine)
+                                      .filter(line => {
+                                          const plain = line.replace(/<[^>]+>/g, '').trim().toLowerCase();
+                                          return plain.length > 0 && !plain.startsWith("aktueller text");
+                                      });
                     
                     if (lines.length > 0) {
-                        // Hier wird dein exakter Logo-Dateiname als Trenner eingebunden
                         const separator = ' <img src="RTV-Logo-Freigestellt-weiss.png" alt="RTV Logo"> ';
                         
                         const baseText = lines.join(separator) + separator;
