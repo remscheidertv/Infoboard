@@ -68,71 +68,83 @@
     <script>
         const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS-MlMxLxCN3LsMVlKioQCKZ93j0P-p70M1LP52dM9vOft_rGpcFbgIL2FnXnlFQiBvmKX6xLVD_ES-/pub?gid=0&single=true&output=csv";
 
-       function parseCsvRow(row) {
-    const cells = [];
-    let current = '';
-    let inQuotes = false;
+        function parseCsvRows(csvText) {
+            const rows = [];
+            let row = [];
+            let current = '';
+            let inQuotes = false;
 
-    for (let i = 0; i < row.length; i++) {
-        const ch = row[i];
-        if (ch === '"') {
-            if (inQuotes && row[i + 1] === '"') {
-                current += '"';
-                i++;
-            } else {
-                inQuotes = !inQuotes;
+            for (let i = 0; i < csvText.length; i++) {
+                const ch = csvText[i];
+                const next = csvText[i + 1];
+
+                if (ch === '"') {
+                    if (inQuotes && next === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    row.push(current);
+                    current = '';
+                } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+                    if (ch === '\r' && next === '\n') i++;
+                    row.push(current);
+                    rows.push(row);
+                    row = [];
+                    current = '';
+                } else {
+                    current += ch;
+                }
             }
-        } else if (ch === ',' && !inQuotes) {
-            cells.push(current);
-            current = '';
-        } else {
-            current += ch;
+
+            if (current.length > 0 || row.length > 0) {
+                row.push(current);
+                rows.push(row);
+            }
+            return rows;
         }
-    }
-    cells.push(current);
-    return cells;
-}
 
-function formatTickerLine(raw) {
-    const cells = parseCsvRow(raw).map(c => c.trim());
-    // Nur die erste Spalte (oder alle nicht-leeren Spalten) verwenden
-    const cleaned = (cells[0] || '').replace(/,+$/, '').trim();
+        function formatColumnA(rawCell) {
+            const cleaned = (rawCell || '').replace(/\s*\r?\n\s*/g, ' ').trim();
+            const escaped = cleaned
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
 
-    const escaped = cleaned
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+            return escaped
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+        }
 
-    return escaped
-        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
-}
         function fetchTickerText() {
             const fetchUrl = CSV_URL + "&_t=" + new Date().getTime();
 
             fetch(fetchUrl)
                 .then(response => response.text())
                 .then(text => {
-                    const lines = text.split(/\r?\n/)
-                                      .map(formatTickerLine)
-                                      .filter(line => {
-                                          const plain = line.replace(/<[^>]+>/g, '').trim().toLowerCase();
-                                          return plain.length > 0 && !plain.startsWith("aktueller text");
-                                      });
-                    
+                    const rows = parseCsvRows(text);
+                    const lines = rows
+                        .map(cells => formatColumnA(cells[0]))
+                        .filter(line => {
+                            const plain = line.replace(/<[^>]+>/g, '').trim().toLowerCase();
+                            return plain.length > 0 && !plain.startsWith("aktueller text");
+                        });
+
                     if (lines.length > 0) {
                         const separator = ' <img src="RTV-Logo-Freigestellt-weiss.png" alt="RTV Logo"> ';
-                        
+
                         const baseText = lines.join(separator) + separator;
                         const tickerElem = document.getElementById('ticker');
-                        
+
                         let fullText = baseText;
                         tickerElem.innerHTML = fullText;
                         while (tickerElem.offsetWidth < window.innerWidth * 2) {
                             fullText += baseText;
                             tickerElem.innerHTML = fullText;
                         }
-                        
+
                         tickerElem.innerHTML = fullText + fullText;
                     }
                 })
